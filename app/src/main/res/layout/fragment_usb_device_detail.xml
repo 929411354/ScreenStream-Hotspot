@@ -21,12 +21,10 @@
         android:layout_height="wrap_content"
         android:textSize="16sp"/>
 
-    <Button
-        android:id="@+id/btnGetHidDetails"
-        android:layout_width="wrap_content"
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvInterfaces"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="获取HID详情"
-        android:layout_marginTop="16dp"
-        android:visibility="gone"/>
+        android:layout_marginTop="16dp"/>
 
 </LinearLayout> 
