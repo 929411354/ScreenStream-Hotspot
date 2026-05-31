@@ -38,6 +38,13 @@
                         android:text="设置" />
 
                     <Button
+                        android:id="@+id/hotspotBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:padding="8dp"
+                        android:text="检测热点" />
+
+                    <Button
                         android:id="@+id/screenOffBtn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

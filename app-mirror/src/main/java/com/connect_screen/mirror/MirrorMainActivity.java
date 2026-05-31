@@ -12,6 +12,7 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
@@ -55,7 +56,10 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
     private static final long MONITOR_INIT_DELAY = 3000; // 5秒延迟
     private long lastCheckTime = 0;
 
+    private HotspotManager hotspotManager;
+
     Button settingsBtn;
+    Button hotspotBtn;
     Button screenOffBtn;
     Button touchScreenBtn;
     Button exitBtn;
@@ -101,6 +105,10 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
         super.onCreate(savedInstanceState);
         // 设置 State.currentActivity 为当前的 MainActivity 实例
         State.setCurrentActivity(this);
+
+        // Initialize HotspotManager
+        hotspotManager = new HotspotManager(this);
+        Log.d("PERM_DEBUG", "CP_MirrorMainActivity_1: HotspotManager initialized");
 
         // 添加保持屏幕常亮的标志
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -156,6 +164,7 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
     // 添加初始化主界面控件的方法
     private void initHomeControls() {
         settingsBtn = findViewById(R.id.settingsBtn);
+        hotspotBtn = findViewById(R.id.hotspotBtn);
         screenOffBtn = findViewById(R.id.screenOffBtn);
         touchScreenBtn = findViewById(R.id.touchScreenBtn);
         exitBtn = findViewById(R.id.exitBtn);
@@ -169,6 +178,31 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
         settingsBtn.setOnClickListener(v -> {
             Intent intent = new Intent(this, MirrorSettingsActivity.class);
             startActivity(intent);
+        });
+
+        hotspotBtn.setOnClickListener(v -> {
+            Log.d("PERM_DEBUG", "CP_MirrorMainActivity_2: Hotspot button clicked");
+            State.log("开始检测热点...");
+            hotspotManager.startDetection(new HotspotManager.DetectionCallback() {
+                @Override
+                public void onHotspotDetected(String ipAddress, String interfaceName) {
+                    Log.d("PERM_DEBUG", "CP_MirrorMainActivity_3: Hotspot detected: " + ipAddress);
+                    State.log("检测到热点IP: " + ipAddress + " (接口: " + interfaceName + ")");
+                    if (SunshineService.instance != null) {
+                        SunshineService.instance.switchToHotspotIp(ipAddress);
+                    }
+                }
+
+                @Override
+                public void onHotspotLost() {
+                    State.log("热点连接已断开");
+                }
+
+                @Override
+                public void onDetectionError(String error) {
+                    State.log("热点检测错误: " + error);
+                }
+            });
         });
 
         screenOffBtn.setOnClickListener(v -> {
@@ -218,6 +252,10 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (hotspotManager != null) {
+            hotspotManager.stopDetection();
+            Log.d("PERM_DEBUG", "CP_MirrorMainActivity_4: HotspotManager stopped in onDestroy");
+        }
         Shizuku.removeRequestPermissionResultListener(REQUEST_PERMISSION_RESULT_LISTENER);
         State.setCurrentActivity(null);
     }
@@ -306,6 +344,8 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
         if (state.errorStatusText != null) {
             mirrorStatus.setText(state.errorStatusText);
             settingsBtn.setVisibility(View.VISIBLE);
+            settingsBtn.setEnabled(true);
+            hotspotBtn.setVisibility(View.VISIBLE);
             screenOffBtn.setVisibility(View.GONE);
             touchScreenBtn.setVisibility(View.GONE);
             return;
@@ -315,6 +355,8 @@ public class MirrorMainActivity extends AppCompatActivity implements IMainActivi
         mirrorStatus.setVisibility(View.VISIBLE);
         
         settingsBtn.setVisibility(state.settingsBtnVisibility ? View.VISIBLE : View.GONE);
+        settingsBtn.setEnabled(true);
+        hotspotBtn.setVisibility(View.VISIBLE);
         screenOffBtn.setText("熄屏");
         screenOffBtn.setVisibility(state.screenOffBtnVisibility ? View.VISIBLE : View.GONE);
         touchScreenBtn.setVisibility(state.touchScreenBtnVisibility ? View.VISIBLE : View.GONE);

@@ -7,4 +7,9 @@ public class MirrorUiState {
     public boolean touchScreenBtnVisibility;
     public String touchScreenBtnText;
     public String errorStatusText;
+    
+    // Hotspot detection state
+    public boolean isHotspotDetecting;
+    public String hotspotIp;
+    public String hotspotStatusText;
 } 

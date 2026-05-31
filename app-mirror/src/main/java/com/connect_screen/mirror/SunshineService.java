@@ -54,6 +54,10 @@ public class SunshineService extends Service {
     private static final int NOTIFICATION_ID = 2;
     private static final String TAG = "SunshineService";
 
+    private WebViewerServer webViewerServer;
+    private boolean sunshineStarted = false;
+    private final List<JmDNS> dnsServers = new ArrayList<>();
+
     private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -71,6 +75,13 @@ public class SunshineService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        webViewerServer = new WebViewerServer();
+        try {
+            webViewerServer.start();
+            Log.i(TAG, "WebViewerServer initialized and started");
+        } catch (Throwable e) {
+            Log.e(TAG, "Failed to start WebViewerServer", e);
+        }
         createNotificationChannel();
         startForeground(NOTIFICATION_ID, createNotification());
     }
@@ -79,6 +90,42 @@ public class SunshineService extends Service {
     public void onDestroy() {
         super.onDestroy();
         instance = null;
+        
+        // Clean up JmDNS servers
+        try {
+            synchronized (dnsServers) {
+                for (JmDNS server : dnsServers) {
+                    try {
+                        server.close();
+                    } catch (Throwable e) {
+                        Log.e(TAG, "Error closing JmDNS server", e);
+                    }
+                }
+                dnsServers.clear();
+            }
+        } catch (Throwable e) {
+            Log.e(TAG, "Error cleaning up JmDNS", e);
+        }
+        
+        // Stop Sunshine server
+        try {
+            SunshineServer.exitServer();
+            Log.i(TAG, "Sunshine server exited");
+        } catch (Throwable e) {
+            Log.e(TAG, "Error stopping Sunshine server", e);
+        }
+        
+        // Stop WebViewerServer
+        try {
+            if (webViewerServer != null) {
+                webViewerServer.stop();
+                Log.i(TAG, "WebViewerServer stopped");
+            }
+        } catch (Throwable e) {
+            Log.e(TAG, "Error stopping WebViewerServer", e);
+        }
+        
+        sunshineStarted = false;
         releaseWakeLock();
         try {
             unregisterReceiver(usbPermissionReceiver);
@@ -127,31 +174,37 @@ public class SunshineService extends Service {
             try {
                 SunshineServer.setFileStatePath(SunshineService.this.getFilesDir().getAbsolutePath() + "/sunshine_state.json");
                 writeCertAndKey(SunshineService.this);
-                List<JmDNS> dnsServers = new ArrayList<>();
-                if(!ipAddresses.isEmpty()) {
-                    for (String addr : ipAddresses) {
-                        try {
-                            JmDNS jmdns = JmDNS.create(InetAddress.getByName(addr));
-                            dnsServers.add(jmdns);
-                            ServiceInfo serviceInfo = ServiceInfo.create(
-                                    "_nvstream._tcp.local.",
-                                    "ConnectScreen",
-                                    47989,
-                                    "ConnectScreen"
-                            );
+                synchronized (dnsServers) {
+                    dnsServers.clear();
+                    if(!ipAddresses.isEmpty()) {
+                        for (String addr : ipAddresses) {
+                            try {
+                                JmDNS jmdns = JmDNS.create(InetAddress.getByName(addr));
+                                dnsServers.add(jmdns);
+                                ServiceInfo serviceInfo = ServiceInfo.create(
+                                        "_nvstream._tcp.local.",
+                                        "ConnectScreen",
+                                        47989,
+                                        "ConnectScreen"
+                                );
 
-                            jmdns.registerService(serviceInfo);
-                            Log.i("SunshineService", "JmDNS服务注册成功，IP: " + addr);
-                        } catch (Exception e) {
-                            Log.e("SunshineService", "在IP " + addr + " 上注册JmDNS服务失败", e);
+                                jmdns.registerService(serviceInfo);
+                                Log.i("SunshineService", "JmDNS服务注册成功，IP: " + addr);
+                            } catch (Exception e) {
+                                Log.e("SunshineService", "在IP " + addr + " 上注册JmDNS服务失败", e);
+                            }
                         }
                     }
                 }
                 new Thread(() -> { 
                     try {
                         SunshineServer.start();
-                        for (JmDNS server : dnsServers) {
-                            server.close();
+                        sunshineStarted = true;
+                        synchronized (dnsServers) {
+                            for (JmDNS server : dnsServers) {
+                                server.close();
+                            }
+                            dnsServers.clear();
                         }
                     } catch(Throwable e) {
                         Log.e("SunshineService", "thread quit", e);
@@ -348,6 +401,62 @@ public class SunshineService extends Service {
             android.util.Log.i(TAG, "证书和密钥文件写入成功: " + context.getFilesDir().getAbsolutePath());
         } catch (IOException e) {
             android.util.Log.e("TAG", "写入证书文件失败", e);
+        }
+    }
+
+    /**
+     * Switch JmDNS registration to a new hotspot IP address.
+     * Closes old JmDNS servers, registers new ones on the hotspot IP,
+     * and updates the WebViewerServer address.
+     */
+    public void switchToHotspotIp(String ip) {
+        try {
+            Log.i(TAG, "switchToHotspotIp: switching to " + ip);
+            State.currentHotspotIp = ip;
+            State.isHotspotActive = true;
+
+            // Close old JmDNS servers
+            synchronized (dnsServers) {
+                for (JmDNS server : dnsServers) {
+                    try {
+                        server.close();
+                    } catch (Throwable e) {
+                        Log.e(TAG, "Error closing old JmDNS in switchToHotspotIp", e);
+                    }
+                }
+                dnsServers.clear();
+            }
+
+            // Register new JmDNS on hotspot IP
+            try {
+                JmDNS jmdns = JmDNS.create(InetAddress.getByName(ip));
+                synchronized (dnsServers) {
+                    dnsServers.add(jmdns);
+                }
+                ServiceInfo serviceInfo = ServiceInfo.create(
+                        "_nvstream._tcp.local.",
+                        "ConnectScreen",
+                        47989,
+                        "ConnectScreen"
+                );
+                jmdns.registerService(serviceInfo);
+                Log.i(TAG, "JmDNS registered on hotspot IP: " + ip);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to register JmDNS on hotspot IP: " + ip, e);
+            }
+
+            // Update WebViewerServer address
+            if (webViewerServer != null) {
+                try {
+                    webViewerServer.updateAddress(ip);
+                } catch (Throwable e) {
+                    Log.e(TAG, "Error updating WebViewerServer address", e);
+                }
+            }
+
+            State.log("已切换到热点IP: " + ip);
+        } catch (Throwable e) {
+            Log.e(TAG, "switchToHotspotIp failed", e);
         }
     }
 } 

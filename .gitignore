@@ -10,3 +10,4 @@
 local.properties
 /app/release
 /hidden-api-stub/bin
+termux-x11/

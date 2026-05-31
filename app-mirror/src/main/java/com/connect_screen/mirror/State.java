@@ -50,6 +50,8 @@ public class State {
     public static Activity isInPureBlackActivity = null;
     public static volatile IUserService userService;
     public static Set<String> discoveredConnectScreenClients = new HashSet<>();
+    public static String currentHotspotIp = null;
+    public static boolean isHotspotActive = false;
 
     public static MirrorMainActivity getCurrentActivity() {
         if (currentActivity == null) {

@@ -4,4 +4,8 @@
     <string name="go_dark_button">切换暗色模式</string>
     <string name="back_button">返回按钮</string>
     <string name="home_button">主页按钮</string>
+    <string name="hotspot_detect">检测热点</string>
+    <string name="hotspot_detecting">正在检测热点...</string>
+    <string name="hotspot_detected">检测到热点</string>
+    <string name="hotspot_not_found">未检测到热点</string>
 </resources>
